@@ -1,0 +1,50 @@
+# cloudflared tunnel configuration — example with placeholders only.
+#
+# Copy to ~/.cloudflared/config.yml (or /etc/cloudflared/config.yml for
+# the systemd service) and replace every <PLACEHOLDER>.
+#
+# Create the tunnel first:
+#   cloudflared tunnel login
+#   cloudflared tunnel create home
+#   cloudflared tunnel route dns home files.example.com
+#   cloudflared tunnel route dns home photos.example.com
+#
+# The credentials file holds the tunnel secret. Keep it mode 600 and
+# never commit it to git.
+
+tunnel: <TUNNEL_ID>
+credentials-file: /etc/cloudflared/<TUNNEL_ID>.json
+
+# Ingress rules are evaluated top to bottom; first match wins.
+# The final catch-all rule is mandatory.
+ingress:
+  # NAS / file service web UI on the LAN
+  - hostname: files.example.com
+    service: http://192.168.1.10:5000
+
+  # Photo library, with a longer timeout for slow first loads
+  - hostname: photos.example.com
+    service: http://192.168.1.10:2283
+    originRequest:
+      connectTimeout: 30s
+      noTLSVerify: false
+
+  # A service that itself serves HTTPS with a self-signed certificate.
+  # noTLSVerify disables origin certificate checking for THIS rule only —
+  # acceptable on a trusted LAN, but a real certificate (or plain HTTP
+  # behind the tunnel) is cleaner.
+  - hostname: router.example.com
+    service: https://192.168.1.1:8443
+    originRequest:
+      noTLSVerify: true
+
+  # Path-based split on one hostname: API to one port, UI to another
+  - hostname: app.example.com
+    path: ^/api/.*
+    service: http://192.168.1.20:8080
+  - hostname: app.example.com
+    service: http://192.168.1.20:3000
+
+  # Mandatory catch-all: anything unmatched gets a 404 from cloudflared
+  # instead of falling through to some default service.
+  - service: http_status:404
